@@ -34,6 +34,7 @@ public abstract class ViewPagerActivity extends BaseFragment {
 
     protected FrameLayout contentView;
     protected ViewPagerActivityPagerLayout viewPager;
+    private ViewPagerFixed.Adapter pagerAdapter;
     private int initialFragmentPosition = -1;
 
     abstract protected int getStartPosition();
@@ -67,7 +68,7 @@ public abstract class ViewPagerActivity extends BaseFragment {
             initialFragmentPosition = getStartPosition();
         }
         viewPager.setPosition(initialFragmentPosition);
-        viewPager.setAdapter(new ViewPagerFixed.Adapter() {
+        viewPager.setAdapter(pagerAdapter = new ViewPagerFixed.Adapter() {
             @Override
             public int getItemCount() {
                 return getFragmentsCount();
@@ -133,6 +134,72 @@ public abstract class ViewPagerActivity extends BaseFragment {
 
     protected void putFragmentAtPosition(int position, BaseFragment fragment) {
         fragmentsArr.put(position, new FragmentState(fragment));
+    }
+
+    /**
+     * Exchanges the pages at two positions, each keeping its fragment and state. The pager goes on showing the page it
+     * shows, now at its new position, with no animation. Call it only while the pager rests (no drag, no scroll).
+     */
+    protected void swapFragmentPositions(int a, int b) {
+        final FragmentState stateA = fragmentsArr.get(a);
+        final FragmentState stateB = fragmentsArr.get(b);
+        fragmentsArr.remove(a);
+        fragmentsArr.remove(b);
+        if (stateA != null) fragmentsArr.put(b, stateA);
+        if (stateB != null) fragmentsArr.put(a, stateB);
+        if (initialFragmentPosition == a) {
+            initialFragmentPosition = b;
+        } else if (initialFragmentPosition == b) {
+            initialFragmentPosition = a;
+        }
+        if (viewPager != null && fragmentView != null) {
+            final int current = viewPager.getCurrentPosition();
+            if (current == a || current == b) {
+                viewPager.setPosition(current == a ? b : a);
+            }
+        }
+    }
+
+    protected void remapFragments(SparseArray<FragmentState> newFragments, int targetPosition, boolean forceRebindCurrent) {
+        for (int a = 0, N = fragmentsArr.size(); a < N; a++) {
+            final FragmentState oldState = fragmentsArr.valueAt(a);
+            boolean kept = false;
+            for (int b = 0, M = newFragments.size(); b < M; b++) {
+                if (newFragments.valueAt(b) == oldState) {
+                    kept = true;
+                    break;
+                }
+            }
+            if (!kept && oldState != null) {
+                if (oldState.isFullyVisible) {
+                    oldState.fragment.onBecomeFullyHidden();
+                }
+                if (oldState.isResumed) {
+                    oldState.fragment.onPause();
+                }
+                if (oldState.onCreateCalled) {
+                    oldState.fragment.onFragmentDestroy();
+                    oldState.fragment.setParentLayout(null);
+                }
+            }
+        }
+        fragmentsArr.clear();
+        for (int b = 0, M = newFragments.size(); b < M; b++) {
+            fragmentsArr.put(newFragments.keyAt(b), newFragments.valueAt(b));
+        }
+        initialFragmentPosition = targetPosition;
+        if (viewPager != null && fragmentView != null) {
+            final int oldCurrent = viewPager.getCurrentPosition();
+            viewPager.setPosition(targetPosition);
+            if (oldCurrent == targetPosition && forceRebindCurrent) {
+                final View[] pages = viewPager.getViewPages();
+                if (pages != null && pages[0] != null && pagerAdapter != null) {
+                    pagerAdapter.bindView(pages[0], targetPosition, 0);
+                }
+            }
+            checkSystemBarColors();
+            checkFragmentsVisibility();
+        }
     }
 
     protected boolean canScrollBackward(MotionEvent ev) {
@@ -410,8 +477,13 @@ public abstract class ViewPagerActivity extends BaseFragment {
         private boolean isInAnimation;
 
         private float lastVisibility;
+        private float lastVisibilityByViewPage;
 
         public void setVisibility(float visibilityByViewPage, float visibilityByParent, boolean parentIsFullyVisible, boolean parentIsResumed) {
+            if (lastVisibilityByViewPage <= 0 && visibilityByViewPage > 0 && parentIsResumed && fragment instanceof MainTabsActivity.TabFragmentDelegate) {
+                ((MainTabsActivity.TabFragmentDelegate) fragment).onParentTabAppear();
+            }
+            lastVisibilityByViewPage = visibilityByViewPage;
             final float oldVisibility = lastVisibility;
             final float newVisibility = visibilityByViewPage * visibilityByParent;
             lastVisibility = newVisibility;

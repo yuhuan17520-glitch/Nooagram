@@ -22,6 +22,7 @@ import tw.nekomimi.nekogram.ChatHistoryActivity;
 import tw.nekomimi.nekogram.filters.RegexFiltersSettingActivity;
 import tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity;
 import tw.nekomimi.nekogram.settings.BaseNekoXSettingsActivity;
+import tw.nekomimi.nekogram.settings.HomeLayoutSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoChatSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoAccountSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoDebugSettingsActivity;
@@ -103,6 +104,11 @@ public class SettingsHelper {
                 case "g":
                     fragment = nekox_fragment = new NekoGeneralSettingsActivity();
                     break;
+                case "home":
+                case "home_layout":
+                case "homelayout":
+                    fragment = nekox_fragment = new HomeLayoutSettingsActivity();
+                    break;
                 case "network_logs":
                 case "n":
                     fragment = new NetworkLogActivity();
@@ -160,6 +166,7 @@ public class SettingsHelper {
         fragments.add(new NekoChatSettingsActivity());
         fragments.add(new NekoExperimentalSettingsActivity());
         fragments.add(new NekoDebugSettingsActivity());
+        fragments.add(new HomeLayoutSettingsActivity());
         String n_title = LocaleController.getString(R.string.N_Config);
         for (BaseNekoXSettingsActivity fragment: fragments) {
             int uid = fragment.getBaseGuid();

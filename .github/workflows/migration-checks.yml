@@ -40,7 +40,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Initialize Java dependencies
         run: |
-          git submodule update --init TMessagesProj/lib/jlatexmath TMessagesProj_Modules/media
+          git submodule update --init TMessagesProj_Modules/jlatexmath TMessagesProj_Modules/media
           chmod +x gradlew
           echo "sdk.dir=$ANDROID_HOME" > local.properties
       - name: Validate upstream/version pin

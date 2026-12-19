@@ -2,8 +2,8 @@
   "version": "1.5.1",
   "upstream_repository": "NextAlone/Nagram",
   "upstream_branch": "dev",
-  "upstream_build": 1260,
-  "upstream_commit": "1af7c74198b2c3ee3276e27bfe86704bd477d8e5",
+  "upstream_build": 1267,
+  "upstream_commit": "ad2ce8f37183eeb7c1061d08c5c0b5cb4d7bbf40",
   "version_code_floor": 125016000,
   "previous_release_version_code": 125015000,
   "migration_ready": true

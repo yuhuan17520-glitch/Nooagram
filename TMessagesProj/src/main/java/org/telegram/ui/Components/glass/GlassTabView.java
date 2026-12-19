@@ -295,6 +295,14 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     private boolean lastIsSelected;
     private int lastIconAnimationRaw;
     private long lastBotIconId;
+    /**
+     * The attach strip's tabs (views that are rebound and re-attached): a state set without an animation shows its
+     * final frame at once and never plays, also when the view is attached again.
+     */
+    private boolean iconJumpsWithoutAnimation;
+    /** The icon rests at the final frame of the selected state {@code restingSelected} (see showIconStateNow). */
+    private boolean iconAtRest;
+    private boolean restingSelected;
 
     private void checkPlayAnimation(boolean animated) {
         final boolean isSelected = isSelectedAnimator.getValue();
@@ -334,6 +342,12 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
             applyColors();
             return;
         }
+
+        if (!animated && iconJumpsWithoutAnimation) {
+            showIconStateNow(isSelected);
+            return;
+        }
+        iconAtRest = false;
 
         final int animationToSet = isSelected ?
             tabAnimation.iconToFilled : tabAnimation.iconToOutline;
@@ -416,6 +430,46 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         }
     }
 
+    /**
+     * The icon at the final frame of {@code selected}'s state, at once: a running animation stops, nothing plays (also
+     * not when the view is attached again). Only the state shown decides the frame, never what the view showed before.
+     */
+    private void showIconStateNow(boolean selected) {
+        final RLottieDrawable shown = imageView.getAnimatedDrawable();
+        if (iconAtRest && restingSelected == selected && shown != null && !shown.isRunning()) {
+            imageView.stopAnimation();
+            return;
+        }
+        final int res = selected ? tabAnimation.iconToFilled : tabAnimation.iconToOutline;
+        // a new drawable: no frame of an animation that ran on the old one can land after this
+        imageView.clearAnimationDrawable();
+        imageView.setAnimation(res, 24, 24);
+        imageView.stopAnimation();
+        final RLottieDrawable drawable = imageView.getAnimatedDrawable();
+        if (drawable != null) {
+            final int end = (int) (drawable.getFramesCount() * 0.99f);
+            final int frame;
+            if (tabAnimation.endFrameMid != -1) {
+                frame = selected ? tabAnimation.endFrameMid : 0;
+            } else if (tabAnimation.iconToFilled != tabAnimation.iconToOutline) {
+                // each file ends at its state
+                frame = end;
+            } else {
+                frame = selected ? end : 0;
+            }
+            drawable.setPlayInDirectionOfCustomEndFrame(false);
+            drawable.setCustomEndFrame(frame);
+            if (frame > 0) {
+                drawable.setCurrentFrame(frame, false);
+            }
+        }
+        lastIconAnimationRaw = res;
+        lastIsSelected = selected;
+        iconAtRest = true;
+        restingSelected = selected;
+        applyColors();
+    }
+
     public static GlassTabView createMainTab(Context context, Theme.ResourcesProvider resourcesProvider, TabAnimation tabAnimation, @StringRes int stringRes) {
         GlassTabView tab = new GlassTabView(context);
         tab.resourcesProvider = resourcesProvider;
@@ -474,6 +528,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     public static GlassTabView createAttachTab(Context context, Theme.ResourcesProvider resourcesProvider) {
         GlassTabView tab = new GlassTabView(context);
         tab.resourcesProvider = resourcesProvider;
+        tab.iconJumpsWithoutAnimation = true;
         tab.selfMeasure = true;
         tab.textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
         tab.textView.setPadding(dp(8), 0, dp(8), 0);
@@ -547,6 +602,9 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     @Override
     public float measureTextWidth() {
+        if (textView.getVisibility() == View.GONE) {
+            return dp(24);
+        }
         return defaultTextPaint.measureText(textView.getText().toString());
     }
 
@@ -554,6 +612,9 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     @Override
     public float measureTextWidth(float textSizeDp) {
+        if (textView.getVisibility() == View.GONE) {
+            return dp(24);
+        }
         if (scaledTextPaint == null) {
             scaledTextPaint = new TextPaint(defaultTextPaint);
         }
@@ -577,6 +638,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     public enum TabAnimation {
         CONTACTS(R.raw.tab_contacts),
+        NEWS(R.raw.tab_news),
         CALLS(R.raw.tab_calls),
         CHATS(R.raw.tab_chats),
         SETTINGS(R.raw.tab_settings),
@@ -653,6 +715,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         tabAnimationBot = null;
         lastIconAnimationRaw = 0;
         lastBotIconId = 0;
+        iconAtRest = false;
         imageView.clearAnimationDrawable();
         checkPlayAnimation(false);
     }
@@ -711,21 +774,28 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     }
 
     public void enableTextFreeMode() {
-        textView.setVisibility(View.GONE);
-        // 调整图标位置到中心
+        setShowLabel(false);
+    }
+
+    public void setShowLabel(boolean showLabel) {
+        textView.setVisibility(showLabel ? View.VISIBLE : View.GONE);
         ViewGroup.LayoutParams iconParams = imageView.getLayoutParams();
         if (iconParams instanceof FrameLayout.LayoutParams) {
-            ((FrameLayout.LayoutParams) iconParams).gravity = Gravity.CENTER;
-            ((FrameLayout.LayoutParams) iconParams).topMargin = 0;
-            imageView.setLayoutParams(iconParams);
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) iconParams;
+            lp.gravity = showLabel ? (Gravity.CENTER_HORIZONTAL | Gravity.TOP) : Gravity.CENTER;
+            lp.topMargin = showLabel ? dp(4) : 0;
+            imageView.setLayoutParams(lp);
         }
         if (backupImageView != null) {
             ViewGroup.LayoutParams iconParams2 = backupImageView.getLayoutParams();
             if (iconParams2 instanceof FrameLayout.LayoutParams) {
-                ((FrameLayout.LayoutParams) iconParams2).gravity = Gravity.CENTER;
-                ((FrameLayout.LayoutParams) iconParams2).topMargin = 0;
-                backupImageView.setLayoutParams(iconParams2);
+                FrameLayout.LayoutParams lp2 = (FrameLayout.LayoutParams) iconParams2;
+                lp2.gravity = showLabel ? (Gravity.CENTER_HORIZONTAL | Gravity.TOP) : Gravity.CENTER;
+                lp2.topMargin = showLabel ? dp(5) : 0;
+                backupImageView.setLayoutParams(lp2);
             }
         }
+        requestLayout();
+        invalidate();
     }
 }

@@ -575,7 +575,7 @@ public class ChatObject {
             final TL_phone.getGroupParticipants req = new TL_phone.getGroupParticipants();
             req.call = getInputGroupCall();
             req.offset = nextLoadOffset != null ? nextLoadOffset : "";
-            req.limit = isConference ? currentAccount.getMessagesController().conferenceCallSizeLimit : 20;
+            req.limit = isConference ? currentAccount.getMessagesController().config.conferenceCallSizeLimit.get() : 20;
             currentAccount.getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 loadingMembers = false;
                 if (fromBegin) {
@@ -592,7 +592,8 @@ public class ChatObject {
 
         private void setParticiapantsVolume() {
             VoIPService voIPService = VoIPService.getSharedInstance();
-            if (voIPService != null && voIPService.getAccount() == currentAccount.getCurrentAccount() && voIPService.getChat() != null && voIPService.getChat().id == -chatId) {
+            // Match the active call directly when a list reload replaces participant objects.
+            if (voIPService != null && voIPService.groupCall == this && voIPService.getChat() != null) {
                 voIPService.setParticipantsVolume();
             }
         }
@@ -1210,6 +1211,11 @@ public class ChatObject {
                     }
                     if (pid == selfId && participant.active_date == 0 && (participant.can_self_unmute || !participant.muted)) {
                         participant.active_date = currentAccount.getConnectionsManager().getCurrentTime();
+                    }
+                    // A merged participant may have new microphone or presentation sources.
+                    VoIPService service = VoIPService.getSharedInstance();
+                    if (service != null && service.groupCall == this && pid != selfId) {
+                        service.reapplyLocalVolume(participants.get(pid));
                     }
                     changedOrAdded = true;
                     updated = true;
