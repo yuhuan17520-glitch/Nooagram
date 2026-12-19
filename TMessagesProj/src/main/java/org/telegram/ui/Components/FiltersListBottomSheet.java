@@ -40,6 +40,9 @@ import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.DialogsActivity;
 
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.function.IntToLongFunction;
 
 import tw.nekomimi.nekogram.folder.FolderIconHelper;
 
@@ -373,21 +376,23 @@ public class FiltersListBottomSheet extends BottomSheet implements NotificationC
     }
 
     public static ArrayList<Long> getDialogsCount(BaseFragment fragment, MessagesController.DialogFilter filter, ArrayList<Long> selectedDialogs, boolean always, boolean check) {
+        List<Long> existing = filter == null ? null : (always ? filter.alwaysShow : filter.neverShow);
+        return collectDialogIds(selectedDialogs, existing, check, chatId -> {
+            TLRPC.EncryptedChat chat = fragment.getMessagesController().getEncryptedChat(chatId);
+            return chat == null ? 0L : chat.user_id;
+        });
+    }
+
+    static ArrayList<Long> collectDialogIds(List<Long> selectedDialogs, List<Long> existing, boolean check,
+                                            IntToLongFunction encryptedUserId) {
         ArrayList<Long> dids = new ArrayList<>();
-        for (int b = 0, N2 = selectedDialogs.size(); b < N2; b++) {
-            long did = selectedDialogs.get(b);
+        HashSet<Long> seen = new HashSet<>();
+        for (long did : selectedDialogs) {
             if (DialogObject.isEncryptedDialog(did)) {
-                TLRPC.EncryptedChat encryptedChat = fragment.getMessagesController().getEncryptedChat(DialogObject.getEncryptedChatId(did));
-                if (encryptedChat != null) {
-                    did = encryptedChat.user_id;
-                    if (dids.contains(did)) {
-                        continue;
-                    }
-                } else {
-                    continue;
-                }
+                did = encryptedUserId.applyAsLong(DialogObject.getEncryptedChatId(did));
             }
-            if (filter != null && (always && filter.alwaysShow.contains(did) || !always && filter.neverShow.contains(did))) {
+            // A secret chat and a regular dialog can resolve to the same server peer in either order.
+            if (did == 0 || !seen.add(did) || (existing != null && existing.contains(did))) {
                 continue;
             }
             dids.add(did);

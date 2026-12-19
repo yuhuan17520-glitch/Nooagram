@@ -21,7 +21,7 @@ public class RegexFilterMergeTest {
         RegexFilter incoming = filter("B", "advert", null);
         RegexFilterDao.Snapshot current = new RegexFilterDao.Snapshot(Arrays.asList(local, hiddenChat), Collections.emptyList());
 
-        RegexFilterDao.ImportResult merged = RegexFilterDao.merge(current, Arrays.asList(incoming,
+        RegexFilterDao.ImportResult merged = RegexFilterDao.Snapshot.merge(current, Arrays.asList(incoming,
                 filter("new-chat", "other rule", -456L)), Collections.singletonList(exclusion(-789L, "B")), true);
 
         assertEquals(3, merged.filters.size());
@@ -40,7 +40,7 @@ public class RegexFilterMergeTest {
     public void previewDoesNotCountAnAlreadyRemappedExclusion() {
         RegexFilterDao.Snapshot current = new RegexFilterDao.Snapshot(Collections.singletonList(filter("A", "advert", null)),
                 Collections.singletonList(exclusion(-1L, "A")));
-        RegexFilterDao.ImportResult merged = RegexFilterDao.merge(current, Collections.singletonList(filter("B", "advert", null)),
+        RegexFilterDao.ImportResult merged = RegexFilterDao.Snapshot.merge(current, Collections.singletonList(filter("B", "advert", null)),
                 Arrays.asList(exclusion(-1L, "B"), exclusion(-1L, "B")), true);
         assertEquals(1, merged.filters.size());
         assertEquals(1, merged.exclusions.size());
@@ -51,13 +51,13 @@ public class RegexFilterMergeTest {
     public void conflictingIdsDoNotOverwriteExistingRules() {
         RegexFilterDao.Snapshot current = new RegexFilterDao.Snapshot(Collections.singletonList(filter("A", "local", -1L)),
                 Collections.emptyList());
-        RegexFilterDao.ImportResult merged = RegexFilterDao.merge(current, Collections.singletonList(filter("A", "incoming", null)),
+        RegexFilterDao.ImportResult merged = RegexFilterDao.Snapshot.merge(current, Collections.singletonList(filter("A", "incoming", null)),
                 Collections.singletonList(exclusion(-2L, "A")), true);
         assertEquals(2, merged.filters.size());
         assertEquals("local", merged.filters.get(0).text);
         assertNotEquals("A", merged.filters.get(1).id);
         assertEquals(merged.filters.get(1).id, merged.exclusions.get(0).filterId);
-        RegexFilterDao.ImportResult retry = RegexFilterDao.merge(merged, Collections.singletonList(filter("A", "incoming", null)),
+        RegexFilterDao.ImportResult retry = RegexFilterDao.Snapshot.merge(merged, Collections.singletonList(filter("A", "incoming", null)),
                 Collections.singletonList(exclusion(-2L, "A")), true);
         assertEquals(2, retry.filters.size());
         assertEquals(1, retry.exclusions.size());
@@ -69,13 +69,13 @@ public class RegexFilterMergeTest {
         RegexFilter local = filter("A", "first", null);
         local.enabled = false;
         RegexFilterDao.Snapshot partial = new RegexFilterDao.Snapshot(Collections.singletonList(local), Collections.emptyList());
-        RegexFilterDao.ImportResult repaired = RegexFilterDao.merge(partial,
+        RegexFilterDao.ImportResult repaired = RegexFilterDao.Snapshot.merge(partial,
                 Arrays.asList(filter("A", "first", null), filter(null, "second", -1L)),
                 Collections.singletonList(exclusion(-2L, "A")), false);
         assertEquals(2, repaired.filters.size());
         assertEquals(1, repaired.exclusions.size());
         assertFalse(repaired.filters.get(0).enabled);
-        RegexFilterDao.ImportResult replay = RegexFilterDao.merge(repaired,
+        RegexFilterDao.ImportResult replay = RegexFilterDao.Snapshot.merge(repaired,
                 Arrays.asList(filter("A", "first", null), filter(null, "second", -1L)),
                 Collections.singletonList(exclusion(-2L, "A")), false);
         assertEquals(2, replay.filters.size());
@@ -89,7 +89,7 @@ public class RegexFilterMergeTest {
         reversed.reversed = true;
         RegexFilter exactCase = filter("exact", "same", null);
         exactCase.caseInsensitive = false;
-        RegexFilterDao.ImportResult merged = RegexFilterDao.merge(new RegexFilterDao.Snapshot(
+        RegexFilterDao.ImportResult merged = RegexFilterDao.Snapshot.merge(new RegexFilterDao.Snapshot(
                         Collections.singletonList(filter("global", "same", null)), Collections.emptyList()),
                 Arrays.asList(reversed, exactCase, filter("chat", "same", -1L)), Collections.emptyList(), true);
         assertEquals(4, merged.filters.size());
@@ -97,7 +97,7 @@ public class RegexFilterMergeTest {
 
     @Test
     public void migrationReplayPreservesAnExistingRuleEditedSinceItsBackup() {
-        RegexFilterDao.ImportResult result = RegexFilterDao.merge(new RegexFilterDao.Snapshot(
+        RegexFilterDao.ImportResult result = RegexFilterDao.Snapshot.merge(new RegexFilterDao.Snapshot(
                         Collections.singletonList(filter("A", "edited", null)), Collections.emptyList()),
                 Collections.singletonList(filter("A", "old text", null)), Collections.emptyList(), false);
         assertEquals(1, result.filters.size());
@@ -106,7 +106,7 @@ public class RegexFilterMergeTest {
 
     @Test(expected = IllegalArgumentException.class)
     public void rejectsAmbiguousSharedIdsBeforeWriting() {
-        RegexFilterDao.merge(new RegexFilterDao.Snapshot(Collections.emptyList(), Collections.emptyList()),
+        RegexFilterDao.Snapshot.merge(new RegexFilterDao.Snapshot(Collections.emptyList(), Collections.emptyList()),
                 Arrays.asList(filter("A", "first", null), filter("A", "second", null)),
                 Collections.singletonList(exclusion(-1L, "A")), true);
     }

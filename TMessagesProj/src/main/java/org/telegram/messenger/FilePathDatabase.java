@@ -846,9 +846,6 @@ public class FilePathDatabase {
             } catch (Exception e) {
                 FileLog.e(e);
             } finally {
-                if (cursor != null) {
-                    cursor.dispose();
-                }
                 syncLatch.countDown();
             }
         };

@@ -19,7 +19,7 @@ public class RegexFilterRestoreTest {
         RegexFilterDao.Snapshot backup = new RegexFilterDao.Snapshot(
                 Arrays.asList(filter("restored", null), filter("restored-chat", -2L)),
                 Collections.singletonList(exclusion(-3L, "restored")));
-        RegexFilterDao.Snapshot restored = RegexFilterDao.restore(current, backup, true, true, true);
+        RegexFilterDao.Snapshot restored = RegexFilterDao.Snapshot.restore(current, backup, true, true, true);
         assertEquals(2, restored.filters.size());
         assertEquals("restored", restored.filters.get(0).id);
         assertEquals("restored-chat", restored.filters.get(1).id);
@@ -31,7 +31,7 @@ public class RegexFilterRestoreTest {
         RegexFilterDao.Snapshot current = new RegexFilterDao.Snapshot(
                 Arrays.asList(filter("old", null), filter("chat", -1L)),
                 Collections.singletonList(exclusion(-3L, "old")));
-        RegexFilterDao.Snapshot restored = RegexFilterDao.restore(current, snapshot(), true, false, false);
+        RegexFilterDao.Snapshot restored = RegexFilterDao.Snapshot.restore(current, snapshot(), true, false, false);
         assertEquals(1, restored.filters.size());
         assertEquals("chat", restored.filters.get(0).id);
         assertTrue(restored.exclusions.isEmpty());
@@ -44,7 +44,7 @@ public class RegexFilterRestoreTest {
                 Collections.singletonList(exclusion(-1L, "shared")));
         RegexFilterDao.Snapshot backup = new RegexFilterDao.Snapshot(Collections.emptyList(),
                 Collections.singletonList(exclusion(-2L, "shared")));
-        RegexFilterDao.Snapshot restored = RegexFilterDao.restore(current, backup, false, false, true);
+        RegexFilterDao.Snapshot restored = RegexFilterDao.Snapshot.restore(current, backup, false, false, true);
         assertEquals(1, restored.filters.size());
         assertEquals(1, restored.exclusions.size());
         assertEquals(-2L, restored.exclusions.get(0).dialogId);

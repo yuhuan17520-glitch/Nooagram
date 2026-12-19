@@ -12,9 +12,6 @@ import android.graphics.PorterDuffColorFilter;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
-import android.text.SpannableStringBuilder;
-import android.text.Spanned;
-import android.text.style.ImageSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -458,18 +455,6 @@ public class HomeLayoutPreviewCell extends LinearLayout implements NotificationC
             TLRPC.User self = UserConfig.getInstance(currentAccount).getCurrentUser();
             if (self != null && self.first_name != null) {
                 title = self.first_name;
-            }
-        }
-        if (title.equals(LocaleController.getString(R.string.NekoX)) && !NaConfig.INSTANCE.getUseSystemFontInTitle().Bool()) {
-            Drawable logoDrawable = ContextCompat.getDrawable(getContext(), R.drawable.nagram_logo_2);
-            if (logoDrawable != null) {
-                logoDrawable = logoDrawable.mutate();
-                logoDrawable.setBounds(0, dp(2), logoDrawable.getIntrinsicWidth(), dp(2) + logoDrawable.getIntrinsicHeight());
-                logoDrawable.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_telegram_color_dialogsLogo, resourcesProvider), PorterDuff.Mode.MULTIPLY));
-                SpannableStringBuilder ssb = new SpannableStringBuilder(title);
-                ssb.setSpan(new ImageSpan(logoDrawable), 0, ssb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                actionBar.setTitle(ssb, currentStatusDrawable);
-                return;
             }
         }
         actionBar.setTitle(title, currentStatusDrawable);

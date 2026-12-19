@@ -64,9 +64,6 @@ jobs:
           sudo apt-get install -y nasm
           chmod +x gradlew
           echo "sdk.dir=$ANDROID_HOME" > local.properties
-          cd TMessagesProj/jni
-          git -C tgcalls apply --check ../patches/tgcalls-0001-feat-custom-group-voip-audio-bitrate.patch
-          git -C tgcalls apply ../patches/tgcalls-0001-feat-custom-group-voip-audio-bitrate.patch
       - name: Validate metadata (public release remains guarded)
         shell: pwsh
         run: ./Tools/check-nagram-migration.ps1

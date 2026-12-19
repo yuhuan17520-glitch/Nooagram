@@ -835,7 +835,8 @@ public class RegressionRunner {
             stub("tw.nekomimi.nekogram.settings." + name, "public class " + name + " extends BaseNekoSettingsActivity {}");
         }
         for (String name : List.of("NekoAccountSettingsActivity", "NekoChatSettingsActivity",
-                "NekoDebugSettingsActivity", "NekoExperimentalSettingsActivity", "NekoGeneralSettingsActivity")) {
+                "NekoDebugSettingsActivity", "NekoExperimentalSettingsActivity", "NekoGeneralSettingsActivity",
+                "HomeLayoutSettingsActivity")) {
             stub("tw.nekomimi.nekogram.settings." + name, "public class " + name + " extends BaseNekoXSettingsActivity {}");
         }
         stub("com.radolyn.ayugram.AyuOptions", """

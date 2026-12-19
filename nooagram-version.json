@@ -4,7 +4,7 @@
   "upstream_branch": "dev",
   "upstream_build": 1267,
   "upstream_commit": "e848e781a772385cdfd63b3ae1f367c9de908fe0",
-  "version_code_floor": 125016000,
-  "previous_release_version_code": 125015000,
-  "migration_ready": true
+  "version_code_floor": 125017000,
+  "previous_release_version_code": 125016000,
+  "migration_ready": false
 }

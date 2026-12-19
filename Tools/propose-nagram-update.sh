@@ -12,7 +12,17 @@ if git remote get-url nagram-sync > /dev/null 2>&1; then
 else
   git remote add nagram-sync https://github.com/NextAlone/Nagram.git
 fi
-git fetch --no-tags nagram-sync main
+upstream_branch=$(node -p 'require("./nooagram-version.json").upstream_branch')
+case "$upstream_branch" in
+  main|dev) ;;
+  *) echo "Unsupported Nagram branch" >&2; exit 1 ;;
+esac
+base_branch=${NOOAGRAM_BASE_BRANCH:-ayu}
+case "$base_branch" in
+  ayu|nooagram-nagram-migration) ;;
+  *) echo "Unsupported Nooagram base branch" >&2; exit 1 ;;
+esac
+git fetch --no-tags nagram-sync "$upstream_branch"
 target=$(git rev-parse FETCH_HEAD)
 pin=$(node -p 'require("./nooagram-version.json").upstream_commit')
 git merge-base --is-ancestor "$pin" HEAD
@@ -26,7 +36,7 @@ ensure_pr() {
   local existing_prs
   existing_prs=$(gh pr list --state all --head "$branch" --json number --jq 'length')
   if test "$existing_prs" != 0; then return; fi
-  gh pr create --base ayu --head "$branch" --title "Update Nagram stable to ${target:0:12}" --body "Merged stable main in a review branch. Pin: $target. No force push, automatic merge, or release. Review AyuMoments, workflows, upgrade compatibility and version floor before promotion. Run migration checks explicitly if this token-created PR does not start CI."
+  gh pr create --base "$base_branch" --head "$branch" --title "Update Nagram $upstream_branch to ${target:0:12}" --body "Merged $upstream_branch in a review branch. Pin: $target. No force push, automatic merge, or release. Review AyuMoments, workflows, upgrade compatibility and version floor before promotion. Run migration checks explicitly if this token-created PR does not start CI."
 }
 existing_branch=$(git ls-remote --heads origin "refs/heads/$branch")
 if test -n "$existing_branch"; then
@@ -43,7 +53,7 @@ if ! git merge --no-ff --no-edit "$target"; then
   if ! gh issue list --state open --json title --jq '.[].title' | grep -Fxq "$title"; then
     conflict_file=$(mktemp)
     trap 'rm -f -- "$conflict_file"' EXIT
-    printf 'Upstream stable main: %s\n\nResolve manually; no release was triggered.\n\nConflicted files:\n%s\n' "$target" "$conflicts" > "$conflict_file"
+    printf 'Upstream %s: %s\n\nResolve manually; no release was triggered.\n\nConflicted files:\n%s\n' "$upstream_branch" "$target" "$conflicts" > "$conflict_file"
     gh issue create --title "$title" --body-file "$conflict_file"
   fi
   exit 1
@@ -65,6 +75,6 @@ metadata.migration_ready = false;
 fs.writeFileSync(file, JSON.stringify(metadata, null, 2) + '\n');
 NODE
 git add -- nooagram-version.json
-git commit -m 'chore: pin proposed Nagram stable update'
+git commit -m 'chore: pin proposed Nagram update'
 git push origin "HEAD:refs/heads/$branch"
 ensure_pr

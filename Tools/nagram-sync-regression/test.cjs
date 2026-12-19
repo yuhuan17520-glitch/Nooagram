@@ -55,12 +55,13 @@ function run(mode, expectedStatus, verify = () => {}) {
   const dir = path.join(temp, mode);
   fs.mkdirSync(dir);
   const metadata = {upstream_repository: 'NextAlone/Nagram', upstream_commit: pin,
+    upstream_branch: mode === 'invalid-branch' ? 'feature/x' : mode === 'dev' ? 'dev' : 'main',
     upstream_build: 1255, version_code_floor: mode === 'floor-exhausted' ? 2100000000 : 125001000,
     previous_release_version_code: 125000081, migration_ready: true};
   fs.writeFileSync(path.join(dir, 'nooagram-version.json'), JSON.stringify(metadata));
   fs.copyFileSync(path.join(root, 'Tools/propose-nagram-update.sh'), path.join(dir, 'propose.sh'));
   const log = path.join(dir, 'calls.jsonl');
-  const env = {...process.env, SYNC_CASE: mode, SYNC_LOG: log, GITHUB_REPOSITORY: 'yuhuan17520-glitch/Nooagram', SYNC_BIN: bashPath(bin)};
+  const env = {...process.env, SYNC_CASE: mode, NOOAGRAM_BASE_BRANCH: mode === 'dev' ? 'nooagram-nagram-migration' : 'ayu', SYNC_LOG: log, GITHUB_REPOSITORY: 'yuhuan17520-glitch/Nooagram', SYNC_BIN: bashPath(bin)};
   const result = spawnSync(bash, ['-c', 'export PATH="$SYNC_BIN:$PATH"; bash ./propose.sh'], {cwd: dir, env, encoding: 'utf8', timeout: 30000});
   if (result.error) throw result.error;
   if (expectedStatus === 0) assert.equal(result.status, 0, result.stderr);
@@ -73,9 +74,15 @@ function run(mode, expectedStatus, verify = () => {}) {
   passed++;
 }
 try {
+  run('dev', 0, ({has}) => {
+    assert.ok(has('git', 'fetch', '--no-tags', 'nagram-sync', 'dev'));
+    assert.ok(has('gh', 'pr', 'create', '--base', 'nooagram-nagram-migration'));
+  });
+  run('invalid-branch', 1, ({has}) => assert.ok(!has('git', 'fetch')));
   run('current', 0, ({has}) => assert.ok(!has('git', 'push')));
   run('update', 0, ({dir, has}) => {
     const meta = JSON.parse(fs.readFileSync(path.join(dir, 'nooagram-version.json')));
+    assert.ok(has('git', 'fetch', '--no-tags', 'nagram-sync', 'main'));
     assert.equal(meta.upstream_commit, target);
     assert.equal(meta.upstream_build, 1256);
     assert.equal(meta.version_code_floor, 125002000);

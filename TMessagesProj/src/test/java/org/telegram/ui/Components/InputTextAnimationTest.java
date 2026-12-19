@@ -30,7 +30,7 @@ import xyz.nextalone.nagram.NaConfig;
 import xyz.nextalone.nagram.ui.Components.InputTextAnimation;
 
 @RunWith(RobolectricTestRunner.class)
-@Config(application = android.app.Application.class)
+@Config(application = android.app.Application.class, shadows = {FragmentContextViewPlayerTest.Strings.class})
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class InputTextAnimationTest {
     private EditTextEffects view;
@@ -92,11 +92,16 @@ public class InputTextAnimationTest {
         draw();
         assertNull(field("insertion"));
         view.setTransformationMethod(null);
-        BaseInputConnection.setComposingSpans(view.getText());
-        view.getText().append("候选");
+        // Mark only the IME input as composing. Marking the entire Editable also
+        // tags Android's layout watchers, which finishComposingText would remove.
+        view.setSelection(view.length());
+        BaseInputConnection ime = new BaseInputConnection(view, true) {
+            @Override public android.text.Editable getEditable() { return view.getText(); }
+        };
+        assertTrue(ime.setComposingText("候选", 1));
         draw();
         assertNotNull(field("insertion"));
-        BaseInputConnection.removeComposingSpans(view.getText());
+        assertTrue(ime.finishComposingText());
         view.getText().setSpan(new StyleSpan(android.graphics.Typeface.BOLD), 0, 2, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         view.getText().delete(0, 1);
         draw();

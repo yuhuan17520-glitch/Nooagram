@@ -1,27 +1,21 @@
 package tw.nekomimi.nekogram.cc
 
+import android.app.Application
+import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.io.File
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.telegram.messenger.ApplicationLoader
 
 @RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class)
 class OpenCCTest {
-
     @Test
-    fun ccTest() {
-
-        File("src/main/res/values-zh-rTW/strings_neko.xml").writeText(
-                CCConverter.get(CCTarget.TT)
-                        .convert(File("src/main/res/values-zh-rCN/strings_neko.xml").readText())
-        )
-
-        File("src/main/res/values-zh-rTW/strings_nekox.xml").writeText(
-                CCConverter.get(CCTarget.TT)
-                        .convert(File("src/main/res/values-zh-rCN/strings_nekox.xml").readText())
-        )
-
-
+    fun convertsTextWithoutOverwritingTranslations() {
+        ApplicationLoader.applicationContext = RuntimeEnvironment.getApplication()
+        val converter = CCConverter.get(CCTarget.TT)
+        assertEquals("<string>漢字 %1\$s</string>", converter.convert("<string>汉字 %1\$s</string>"))
     }
-
 }

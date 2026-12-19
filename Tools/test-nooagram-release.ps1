@@ -131,6 +131,17 @@ Assert-Release ($releaseWorkflow -cnotmatch 'docs/releases/1[.]3[.]0[.]md' -and
     $releaseWorkflow.Contains('Get-NooagramReleaseNotes') -and $releaseWorkflow.Contains('RELEASE_NOTES_PATH')) 'Release workflow has a hard-coded notes file'
 Assert-Release ($candidateWorkflow.Contains('Get-NooagramCandidateVersion') -and
     $candidateWorkflow -cnotmatch "NOOAGRAM_VERSION_CODE: '125001000'") 'Signed candidate workflow has a hard-coded version'
+$appGradle = Get-Content -LiteralPath (Join-Path $sourceRepo 'TMessagesProj/build.gradle') -Raw
+$ids = [regex]::Matches($appGradle, '(?m)^\s*defaultConfig\.applicationId\s*=\s*"([^"]+)"')
+Assert-Release ($ids.Count -eq 1 -and $ids[0].Groups[1].Value -ceq 'fork.yuhuan.nooagram') 'Missing or conflicting Nooagram application ID'
+Assert-Release ($appGradle.Contains('applicationIdSuffix ".migrationtest"') -and
+    $appGradle.Contains('signingConfig signingConfigs.debug')) 'Debug builds must use the isolated migration app and signing key'
+foreach ($workflow in @($releaseWorkflow, $candidateWorkflow)) {
+    foreach ($patch in [regex]::Matches($workflow, 'git -C tgcalls apply (?:--check )?\.\./(patches/\S+\.patch)')) {
+        $patchPath = Join-Path $sourceRepo ('TMessagesProj/jni/' + $patch.Groups[1].Value)
+        Assert-Release (Test-Path -LiteralPath $patchPath -PathType Leaf) "Native patch missing: $patchPath"
+    }
+}
 $proguardRules = Get-Content -LiteralPath (Join-Path $sourceRepo 'TMessagesProj/proguard-rules.pro') -Raw
 foreach ($settingsBase in @(
     'com.radolyn.ayugram.settings.BaseNekoSettingsActivity',

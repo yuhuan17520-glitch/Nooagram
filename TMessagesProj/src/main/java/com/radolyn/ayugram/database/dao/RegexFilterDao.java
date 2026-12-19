@@ -128,27 +128,14 @@ public interface RegexFilterDao {
 
     @Transaction
     default boolean restoreProvidedFilters(Snapshot restored, boolean shared, boolean chats, boolean exclusions) {
-        replaceSnapshot(restore(getSnapshot(), restored, shared, chats, exclusions));
+        replaceSnapshot(Snapshot.restore(getSnapshot(), restored, shared, chats, exclusions));
         return true;
-    }
-
-    static Snapshot restore(Snapshot current, Snapshot restored, boolean shared, boolean chats, boolean exclusions) {
-        ArrayList<RegexFilter> filters = new ArrayList<>();
-        for (RegexFilter row : current.filters) {
-            if (row.dialogId == null ? !shared : !chats) filters.add(row);
-        }
-        filters.addAll(restored.filters);
-        List<RegexFilterGlobalExclusion> exclusionRows = exclusions ? restored.exclusions
-                : new ArrayList<>(current.exclusions);
-        if (!exclusions) exclusionRows.addAll(restored.exclusions);
-        Snapshot empty = new Snapshot(new ArrayList<>(), new ArrayList<>());
-        return merge(empty, filters, exclusionRows, true);
     }
 
     @Transaction
     default ImportResult importFilters(List<RegexFilter> filters, List<RegexFilterGlobalExclusion> exclusions,
                                        boolean apply) {
-        ImportResult result = merge(getSnapshot(), filters, exclusions, true);
+        ImportResult result = Snapshot.merge(getSnapshot(), filters, exclusions, true);
         if (apply) {
             replaceSnapshot(result);
         }
@@ -159,7 +146,7 @@ public interface RegexFilterDao {
     default boolean migrateLegacy(List<RegexFilter> filters, List<RegexFilterGlobalExclusion> exclusions) {
         // Replaying after a commit but before the preference marker must preserve
         // existing rows, while filling any missing rows from a partial old migration.
-        replaceSnapshot(merge(getSnapshot(), filters, exclusions, false));
+        replaceSnapshot(Snapshot.merge(getSnapshot(), filters, exclusions, false));
         return true;
     }
 
@@ -175,94 +162,6 @@ public interface RegexFilterDao {
         }
     }
 
-    static ImportResult merge(Snapshot current, List<RegexFilter> incoming,
-                              List<RegexFilterGlobalExclusion> exclusions, boolean updateExisting) {
-        ImportResult result = new ImportResult();
-        HashSet<String> usedIds = new HashSet<>();
-        for (RegexFilter filter : current.filters) {
-            result.filters.add(copyFilter(filter));
-            usedIds.add(filter.id);
-        }
-        HashMap<String, String> sharedIdMap = new HashMap<>();
-        for (RegexFilter filter : incoming) {
-            if (filter == null || filter.text == null) continue;
-            RegexFilter target = null;
-            for (RegexFilter existing : result.filters) {
-                if (Objects.equals(existing.dialogId, filter.dialogId)
-                        && Objects.equals(existing.text, filter.text)
-                        && existing.caseInsensitive == filter.caseInsensitive
-                        && existing.reversed == filter.reversed) {
-                    target = existing;
-                    break;
-                }
-            }
-            if (target == null && !updateExisting && filter.id != null) {
-                for (RegexFilter existing : result.filters) {
-                    if (filter.id.equals(existing.id) && Objects.equals(filter.dialogId, existing.dialogId)) {
-                        target = existing;
-                        break;
-                    }
-                }
-            }
-            if (target == null) {
-                target = copyFilter(filter);
-                if (target.id == null || target.id.isEmpty() || usedIds.contains(target.id)) {
-                    String key = "filter:" + filter.id + ":" + filter.dialogId + ":"
-                            + filter.caseInsensitive + ":" + filter.reversed + ":" + filter.text;
-                    target.id = UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)).toString();
-                    while (usedIds.contains(target.id)) {
-                        target.id = UUID.nameUUIDFromBytes(target.id.getBytes(StandardCharsets.UTF_8)).toString();
-                    }
-                }
-                usedIds.add(target.id);
-                result.filters.add(target);
-                if (target.dialogId == null) result.newFilters++;
-                else result.newChatFilters++;
-            } else if (updateExisting && target.enabled != filter.enabled) {
-                target.enabled = filter.enabled;
-                result.updatedFilters++;
-            }
-            if (filter.dialogId == null && filter.id != null && !filter.id.isEmpty()) {
-                String previous = sharedIdMap.put(filter.id, target.id);
-                if (previous != null && !previous.equals(target.id)) {
-                    throw new IllegalArgumentException("Conflicting shared filter ID: " + filter.id);
-                }
-            }
-        }
-        HashSet<String> sharedIds = new HashSet<>();
-        for (RegexFilter filter : result.filters) {
-            if (filter.dialogId == null) sharedIds.add(filter.id);
-        }
-        HashSet<String> exclusionKeys = new HashSet<>();
-        for (RegexFilterGlobalExclusion exclusion : current.exclusions) {
-            result.exclusions.add(exclusion);
-            exclusionKeys.add(exclusion.dialogId + ":" + exclusion.filterId);
-        }
-        for (RegexFilterGlobalExclusion exclusion : exclusions) {
-            if (exclusion == null || exclusion.dialogId == 0L || exclusion.filterId == null) continue;
-            String id = sharedIdMap.getOrDefault(exclusion.filterId, exclusion.filterId);
-            if (sharedIds.contains(id) && exclusionKeys.add(exclusion.dialogId + ":" + id)) {
-                RegexFilterGlobalExclusion remapped = new RegexFilterGlobalExclusion();
-                remapped.dialogId = exclusion.dialogId;
-                remapped.filterId = id;
-                result.exclusions.add(remapped);
-                result.newExclusions++;
-            }
-        }
-        return result;
-    }
-
-    static RegexFilter copyFilter(RegexFilter source) {
-        RegexFilter copy = new RegexFilter();
-        copy.id = source.id;
-        copy.text = source.text;
-        copy.dialogId = source.dialogId;
-        copy.enabled = source.enabled;
-        copy.caseInsensitive = source.caseInsensitive;
-        copy.reversed = source.reversed;
-        return copy;
-    }
-
     class Snapshot {
         public final List<RegexFilter> filters;
         public final List<RegexFilterGlobalExclusion> exclusions;
@@ -270,6 +169,107 @@ public interface RegexFilterDao {
         public Snapshot(List<RegexFilter> filters, List<RegexFilterGlobalExclusion> exclusions) {
             this.filters = filters;
             this.exclusions = exclusions;
+        }
+
+        public static Snapshot restore(Snapshot current, Snapshot restored, boolean shared, boolean chats, boolean exclusions) {
+            ArrayList<RegexFilter> filters = new ArrayList<>();
+            for (RegexFilter row : current.filters) {
+                if (row.dialogId == null ? !shared : !chats) filters.add(row);
+            }
+            filters.addAll(restored.filters);
+            List<RegexFilterGlobalExclusion> exclusionRows = exclusions ? restored.exclusions
+                    : new ArrayList<>(current.exclusions);
+            if (!exclusions) exclusionRows.addAll(restored.exclusions);
+            Snapshot empty = new Snapshot(new ArrayList<>(), new ArrayList<>());
+            return merge(empty, filters, exclusionRows, true);
+        }
+
+        public static ImportResult merge(Snapshot current, List<RegexFilter> incoming,
+                                  List<RegexFilterGlobalExclusion> exclusions, boolean updateExisting) {
+            ImportResult result = new ImportResult();
+            HashSet<String> usedIds = new HashSet<>();
+            for (RegexFilter filter : current.filters) {
+                result.filters.add(copyFilter(filter));
+                usedIds.add(filter.id);
+            }
+            HashMap<String, String> sharedIdMap = new HashMap<>();
+            for (RegexFilter filter : incoming) {
+                if (filter == null || filter.text == null) continue;
+                RegexFilter target = null;
+                for (RegexFilter existing : result.filters) {
+                    if (Objects.equals(existing.dialogId, filter.dialogId)
+                            && Objects.equals(existing.text, filter.text)
+                            && existing.caseInsensitive == filter.caseInsensitive
+                            && existing.reversed == filter.reversed) {
+                        target = existing;
+                        break;
+                    }
+                }
+                if (target == null && !updateExisting && filter.id != null) {
+                    for (RegexFilter existing : result.filters) {
+                        if (filter.id.equals(existing.id) && Objects.equals(filter.dialogId, existing.dialogId)) {
+                            target = existing;
+                            break;
+                        }
+                    }
+                }
+                if (target == null) {
+                    target = copyFilter(filter);
+                    if (target.id == null || target.id.isEmpty() || usedIds.contains(target.id)) {
+                        String key = "filter:" + filter.id + ":" + filter.dialogId + ":"
+                                + filter.caseInsensitive + ":" + filter.reversed + ":" + filter.text;
+                        target.id = UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)).toString();
+                        while (usedIds.contains(target.id)) {
+                            target.id = UUID.nameUUIDFromBytes(target.id.getBytes(StandardCharsets.UTF_8)).toString();
+                        }
+                    }
+                    usedIds.add(target.id);
+                    result.filters.add(target);
+                    if (target.dialogId == null) result.newFilters++;
+                    else result.newChatFilters++;
+                } else if (updateExisting && target.enabled != filter.enabled) {
+                    target.enabled = filter.enabled;
+                    result.updatedFilters++;
+                }
+                if (filter.dialogId == null && filter.id != null && !filter.id.isEmpty()) {
+                    String previous = sharedIdMap.put(filter.id, target.id);
+                    if (previous != null && !previous.equals(target.id)) {
+                        throw new IllegalArgumentException("Conflicting shared filter ID: " + filter.id);
+                    }
+                }
+            }
+            HashSet<String> sharedIds = new HashSet<>();
+            for (RegexFilter filter : result.filters) {
+                if (filter.dialogId == null) sharedIds.add(filter.id);
+            }
+            HashSet<String> exclusionKeys = new HashSet<>();
+            for (RegexFilterGlobalExclusion exclusion : current.exclusions) {
+                result.exclusions.add(exclusion);
+                exclusionKeys.add(exclusion.dialogId + ":" + exclusion.filterId);
+            }
+            for (RegexFilterGlobalExclusion exclusion : exclusions) {
+                if (exclusion == null || exclusion.dialogId == 0L || exclusion.filterId == null) continue;
+                String id = sharedIdMap.getOrDefault(exclusion.filterId, exclusion.filterId);
+                if (sharedIds.contains(id) && exclusionKeys.add(exclusion.dialogId + ":" + id)) {
+                    RegexFilterGlobalExclusion remapped = new RegexFilterGlobalExclusion();
+                    remapped.dialogId = exclusion.dialogId;
+                    remapped.filterId = id;
+                    result.exclusions.add(remapped);
+                    result.newExclusions++;
+                }
+            }
+            return result;
+        }
+
+        private static RegexFilter copyFilter(RegexFilter source) {
+            RegexFilter copy = new RegexFilter();
+            copy.id = source.id;
+            copy.text = source.text;
+            copy.dialogId = source.dialogId;
+            copy.enabled = source.enabled;
+            copy.caseInsensitive = source.caseInsensitive;
+            copy.reversed = source.reversed;
+            return copy;
         }
     }
 

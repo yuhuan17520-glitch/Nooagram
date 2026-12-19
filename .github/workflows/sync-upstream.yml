@@ -1,4 +1,4 @@
-name: Propose Nagram stable updates
+name: Propose Nagram updates
 on:
   schedule:
     - cron: '17 */6 * * *'
@@ -12,18 +12,19 @@ concurrency:
   cancel-in-progress: false
 jobs:
   propose:
-    # Opt in only after promoting the migration. Never rewrite or publish ayu automatically.
+    # Opt in only after promoting the migration. Only propose changes via PR.
     if: github.repository == 'yuhuan17520-glitch/Nooagram' && vars.NOOAGRAM_NAGRAM_SYNC_ENABLED == 'true'
     runs-on: ubuntu-latest
     env:
+      NOOAGRAM_BASE_BRANCH: nooagram-nagram-migration
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ayu
+          ref: ${{ env.NOOAGRAM_BASE_BRANCH }}
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Propose stable main on an isolated review branch
+      - name: Propose the configured upstream branch on an isolated review branch
         run: bash Tools/propose-nagram-update.sh
