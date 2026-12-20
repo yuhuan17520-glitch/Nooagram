@@ -307,5 +307,5 @@ endif()
 
 # WebRTC M159 and tgcalls are C++20 (the project default is 17)
 set_target_properties(tgcalls_tp tgcalls voipandroid PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
-target_link_libraries(tgcalls PUBLIC srtp sframe)
+target_link_libraries(tgcalls PUBLIC srtp sframe PRIVATE cpufeatures)
 target_link_libraries(voipandroid PUBLIC srtp)
