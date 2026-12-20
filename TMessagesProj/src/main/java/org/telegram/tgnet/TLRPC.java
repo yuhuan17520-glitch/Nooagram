@@ -57260,7 +57260,7 @@ public class TLRPC {
 
         public int flags;
         public int id;
-        public TL_dialogFilter filter;
+        public DialogFilter filter;
 
         public TLObject deserializeResponse(InputSerializedData stream, int constructor, boolean exception) {
             return Bool.TLdeserialize(stream, constructor, exception);

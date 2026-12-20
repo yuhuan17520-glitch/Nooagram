@@ -32,17 +32,20 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
+import org.telegram.messenger.support.LongSparseIntArray;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.DialogsActivity;
+import org.telegram.ui.FilterCreateActivity;
 
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.function.IntToLongFunction;
+import java.util.function.Supplier;
 
 import tw.nekomimi.nekogram.folder.FolderIconHelper;
 
@@ -401,6 +404,42 @@ public class FiltersListBottomSheet extends BottomSheet implements NotificationC
             }
         }
         return dids;
+    }
+
+    public static void saveMembership(BaseFragment fragment, MessagesController.DialogFilter filter, ArrayList<Long> selectedDialogs,
+                                      boolean add, boolean resetUnreadCounter, Supplier<UndoView> undoViewProvider) {
+        ArrayList<Long> changed = getDialogsCount(fragment, filter, selectedDialogs, add, false);
+        if (changed.isEmpty()) {
+            return;
+        }
+        ArrayList<Long> included = new ArrayList<>(filter.alwaysShow);
+        ArrayList<Long> excluded = new ArrayList<>(filter.neverShow);
+        LongSparseIntArray pinned = filter.pinnedDialogs.clone();
+        if (add) {
+            excluded.removeAll(changed);
+            included.addAll(changed);
+        } else {
+            included.removeAll(changed);
+            if (!filter.isChatlist()) {
+                excluded.addAll(changed);
+            }
+            for (long id : changed) {
+                pinned.delete(id);
+            }
+            for (long id : selectedDialogs) {
+                pinned.delete(id);
+            }
+        }
+        FilterCreateActivity.saveFilterToServer(filter, filter.flags, filter.emoticon, filter.name, filter.entities,
+                filter.title_noanimate, filter.color, included, excluded, pinned, false, false, true, resetUnreadCounter, fragment, () -> {
+                    if (!fragment.isFinished && fragment.getFragmentView() != null) {
+                        UndoView undoView = undoViewProvider.get();
+                        if (undoView != null) {
+                            undoView.showWithAction(changed.size() == 1 ? changed.get(0) : 0L,
+                                    add ? UndoView.ACTION_ADDED_TO_FOLDER : UndoView.ACTION_REMOVED_FROM_FOLDER, changed.size(), filter, null, null);
+                        }
+                    }
+                });
     }
 
     private class ListAdapter extends RecyclerListView.SelectionAdapter {

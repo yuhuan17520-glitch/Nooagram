@@ -78,6 +78,7 @@ import org.telegram.ui.Cells.ShadowSectionCell;
 import org.telegram.ui.Cells.TextCell;
 import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.Cells.UserCell;
+import org.telegram.ui.Components.AlertsCreator;
 import org.telegram.ui.Components.AnimatedColor;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.AnimatedEmojiSpan;
@@ -585,7 +586,7 @@ public class FilterCreateActivity extends BaseFragment {
                     presentFragment(fragment);
                 };
                 if (doneItem.isActive()) {
-                    save(false, open);
+                    save(open);
                 } else {
                     open.run();
                 }
@@ -688,7 +689,7 @@ public class FilterCreateActivity extends BaseFragment {
             }
             return;
         }
-        save(false, () -> {
+        save(() -> {
             getMessagesController().updateFilterDialogs(filter);
 
             ArrayList<TLRPC.InputPeer> peers = new ArrayList<>();
@@ -1016,6 +1017,9 @@ public class FilterCreateActivity extends BaseFragment {
                 newFilterFlags &=~ item.flags;
             } else {
                 (include ? newAlwaysShow : newNeverShow).remove((Long) item.did);
+                if (include) {
+                    newPinned.delete(item.did);
+                }
             }
             fillFilterName();
             updateRows();
@@ -1038,7 +1042,7 @@ public class FilterCreateActivity extends BaseFragment {
             saveHintView.hide(true);
             saveHintView = null;
         }
-        save(true, () -> {
+        save(() -> {
             if (doNotCloseWhenSave) {
                 doNotCloseWhenSave = false;
                 final Paint.FontMetricsInt fontMetricsInt = simpleActionBar.getTitleFontMetricsInt();
@@ -1052,10 +1056,10 @@ public class FilterCreateActivity extends BaseFragment {
         });
     }
 
-    private void save(boolean progress, Runnable after) {
+    private void save(Runnable after) {
         final CharSequence[] parsedTitle = new CharSequence[] { newFilterName };
         final ArrayList<TLRPC.MessageEntity> entities = getMediaDataController().getEntities(parsedTitle, false);
-        saveFilterToServer(filter, newFilterFlags, newFilterEmoticon, parsedTitle[0].toString(), entities, !newFilterAnimations, newFilterColor, newAlwaysShow, newNeverShow, newPinned, creatingNew, false, hasUserChanged, true, progress, this, () -> {
+        saveFilterToServer(filter, newFilterFlags, newFilterEmoticon, parsedTitle[0].toString(), entities, !newFilterAnimations, newFilterColor, new ArrayList<>(newAlwaysShow), new ArrayList<>(newNeverShow), newPinned.clone(), creatingNew, false, hasUserChanged, true, this, () -> {
 
             hasUserChanged = false;
             creatingNew = false;
@@ -1070,7 +1074,7 @@ public class FilterCreateActivity extends BaseFragment {
         });
     }
 
-    private static void processAddFilter(MessagesController.DialogFilter filter, int newFilterFlags, String newFilterEmoticon, String newFilterName, ArrayList<TLRPC.MessageEntity> newFilterNameEntities, boolean newFilterNoanimate, int newFilterColor, ArrayList<Long> newAlwaysShow, ArrayList<Long> newNeverShow, boolean creatingNew, boolean atBegin, boolean hasUserChanged, boolean resetUnreadCounter, BaseFragment fragment, Runnable onFinish) {
+    private static void processAddFilter(MessagesController.DialogFilter filter, int newFilterFlags, String newFilterEmoticon, String newFilterName, ArrayList<TLRPC.MessageEntity> newFilterNameEntities, boolean newFilterNoanimate, int newFilterColor, ArrayList<Long> newAlwaysShow, ArrayList<Long> newNeverShow, LongSparseIntArray newPinned, boolean creatingNew, boolean atBegin, boolean hasUserChanged, boolean resetUnreadCounter, BaseFragment fragment, Runnable onFinish) {
         if (filter.flags != newFilterFlags || hasUserChanged) {
             filter.pendingUnreadCount = -1;
             if (resetUnreadCounter) {
@@ -1084,6 +1088,7 @@ public class FilterCreateActivity extends BaseFragment {
         filter.color = newFilterColor;
         filter.neverShow = newNeverShow;
         filter.alwaysShow = newAlwaysShow;
+        filter.pinnedDialogs = newPinned;
         filter.title_noanimate = newFilterNoanimate;
         if (creatingNew) {
             fragment.getMessagesController().addFilter(filter, atBegin);
@@ -1104,22 +1109,33 @@ public class FilterCreateActivity extends BaseFragment {
         }
     }
 
-    public static void saveFilterToServer(MessagesController.DialogFilter filter, int newFilterFlags, String newFilterEmoticon, String newFilterName, ArrayList<TLRPC.MessageEntity> newFilterNameEntities, boolean newFilterNoanimate, int newFilterColor, ArrayList<Long> newAlwaysShow, ArrayList<Long> newNeverShow, LongSparseIntArray newPinned, boolean creatingNew, boolean atBegin, boolean hasUserChanged, boolean resetUnreadCounter, boolean progress, BaseFragment fragment, Runnable onFinish) {
+    public static void saveFilterToServer(MessagesController.DialogFilter filter, int newFilterFlags, String newFilterEmoticon, String newFilterName, ArrayList<TLRPC.MessageEntity> newFilterNameEntities, boolean newFilterNoanimate, int newFilterColor, ArrayList<Long> newAlwaysShow, ArrayList<Long> newNeverShow, LongSparseIntArray newPinned, boolean creatingNew, boolean atBegin, boolean hasUserChanged, boolean resetUnreadCounter, BaseFragment fragment, Runnable onFinish) {
+        sendFilterUpdate(filter, newFilterFlags, newFilterEmoticon, newFilterName, newFilterNameEntities, newFilterNoanimate,
+                newFilterColor, newAlwaysShow, newNeverShow, newPinned, fragment, true, null, () ->
+                        processAddFilter(filter, newFilterFlags, newFilterEmoticon, newFilterName, newFilterNameEntities, newFilterNoanimate, newFilterColor,
+                                newAlwaysShow, newNeverShow, newPinned, creatingNew, atBegin, hasUserChanged, resetUnreadCounter, fragment, onFinish));
+    }
+
+    static void savePinnedDialogs(MessagesController.DialogFilter filter, BaseFragment fragment) {
+        sendFilterUpdate(filter, filter.flags, filter.emoticon, filter.name, filter.entities, filter.title_noanimate,
+                filter.color, filter.alwaysShow, filter.neverShow, filter.pinnedDialogs, fragment, false,
+                () -> fragment.getMessagesController().loadRemoteFilters(true), () -> {
+                    filter.pendingUnreadCount = -1;
+                    filter.unreadCount = -1;
+                    fragment.getMessagesController().onFilterUpdate(filter);
+                    fragment.getMessagesStorage().saveDialogFilter(filter, false, true);
+                });
+    }
+
+    private static void sendFilterUpdate(MessagesController.DialogFilter filter, int newFilterFlags, String newFilterEmoticon, String newFilterName, ArrayList<TLRPC.MessageEntity> newFilterNameEntities, boolean newFilterNoanimate, int newFilterColor, ArrayList<Long> newAlwaysShow, ArrayList<Long> newNeverShow, LongSparseIntArray newPinned, BaseFragment fragment, boolean progress, Runnable onFailure, Runnable onSuccess) {
         if (fragment == null || fragment.getParentActivity() == null) {
             return;
-        }
-        AlertDialog progressDialog;
-        if (progress) {
-            progressDialog = new AlertDialog(fragment.getParentActivity(), AlertDialog.ALERT_TYPE_SPINNER);
-            progressDialog.setCanCancel(false);
-            progressDialog.show();
-        } else {
-            progressDialog = null;
         }
         TLRPC.TL_messages_updateDialogFilter req = new TLRPC.TL_messages_updateDialogFilter();
         req.id = filter.id;
         req.flags |= 1;
-        req.filter = new TLRPC.TL_dialogFilter();
+        req.filter = filter.isChatlist() ? new TLRPC.TL_dialogFilterChatlist() : new TLRPC.TL_dialogFilter();
+        req.filter.has_my_invites = filter.isMyChatlist();
         req.filter.contacts = (newFilterFlags & MessagesController.DIALOG_FILTER_FLAG_CONTACTS) != 0;
         req.filter.non_contacts = (newFilterFlags & MessagesController.DIALOG_FILTER_FLAG_NON_CONTACTS) != 0;
         req.filter.groups = (newFilterFlags & MessagesController.DIALOG_FILTER_FLAG_GROUPS) != 0;
@@ -1184,49 +1200,49 @@ public class FilterCreateActivity extends BaseFragment {
                     continue;
                 }
                 if (!DialogObject.isEncryptedDialog(did)) {
-                    if (did > 0) {
-                        TLRPC.User user = messagesController.getUser(did);
-                        if (user != null) {
-                            TLRPC.InputPeer inputPeer = new TLRPC.TL_inputPeerUser();
-                            inputPeer.user_id = did;
-                            inputPeer.access_hash = user.access_hash;
-                            toArray.add(inputPeer);
+                    if ((did > 0 && did != fragment.getUserConfig().getClientUserId() && messagesController.getUser(did) == null)
+                            || (did < 0 && messagesController.getChat(-did) == null)) {
+                        if (onFailure != null) {
+                            onFailure.run();
                         }
-                    } else {
-                        TLRPC.Chat chat = messagesController.getChat(-did);
-                        if (chat != null) {
-                            if (ChatObject.isChannel(chat)) {
-                                TLRPC.InputPeer inputPeer = new TLRPC.TL_inputPeerChannel();
-                                inputPeer.channel_id = -did;
-                                inputPeer.access_hash = chat.access_hash;
-                                toArray.add(inputPeer);
-                            } else {
-                                TLRPC.InputPeer inputPeer = new TLRPC.TL_inputPeerChat();
-                                inputPeer.chat_id = -did;
-                                toArray.add(inputPeer);
-                            }
-                        }
+                        AlertsCreator.showSimpleAlert(fragment, LocaleController.getString(R.string.ErrorOccurred));
+                        return;
                     }
+                    toArray.add(messagesController.getInputPeer(did));
                 }
             }
         }
+        AlertDialog progressDialog;
+        if (progress) {
+            progressDialog = new AlertDialog(fragment.getParentActivity(), AlertDialog.ALERT_TYPE_SPINNER);
+            progressDialog.setCanCancel(false);
+            progressDialog.show();
+        } else {
+            progressDialog = null;
+        }
         fragment.getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-            if (progress) {
+            if (progressDialog != null) {
                 try {
-                    if (progressDialog != null) {
-                        progressDialog.dismiss();
-                    }
+                    progressDialog.dismiss();
                 } catch (Exception e) {
                     FileLog.e(e);
                 }
-                processAddFilter(filter, newFilterFlags, newFilterEmoticon, newFilterName, newFilterNameEntities, newFilterNoanimate, newFilterColor, newAlwaysShow, newNeverShow, creatingNew, atBegin, hasUserChanged, resetUnreadCounter, fragment, onFinish);
-            } else if (onFinish != null) {
-                onFinish.run();
             }
-        }));
-        if (!progress) {
-            processAddFilter(filter, newFilterFlags, newFilterEmoticon, newFilterName, newFilterNameEntities, newFilterNoanimate, newFilterColor, newAlwaysShow, newNeverShow, creatingNew, atBegin, hasUserChanged, resetUnreadCounter, fragment, null);
-        }
+            if (error != null || !(response instanceof TLRPC.TL_boolTrue)) {
+                if (onFailure != null) {
+                    onFailure.run();
+                }
+                if (!fragment.isFinished) {
+                    String message = LocaleController.getString(R.string.ErrorOccurred);
+                    if (error != null && !TextUtils.isEmpty(error.text)) {
+                        message += "\n" + error.text;
+                    }
+                    AlertsCreator.showSimpleAlert(fragment, message);
+                }
+                return;
+            }
+            onSuccess.run();
+        }), ConnectionsManager.RequestFlagInvokeAfter);
     }
 
     @Override

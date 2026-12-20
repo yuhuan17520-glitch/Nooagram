@@ -18145,41 +18145,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 }
             }
             if (filter != null) {
-                if (checked) {
-                    for (int a = 0; a < selectedDialogs.size(); a++) {
-                        filter.neverShow.add(selectedDialogs.get(a));
-                        filter.alwaysShow.remove(selectedDialogs.get(a));
-                    }
-                    FilterCreateActivity.saveFilterToServer(filter, filter.flags, filter.emoticon, filter.name, filter.entities, filter.title_noanimate, filter.color, filter.alwaysShow, filter.neverShow, filter.pinnedDialogs, false, false, true, true, false, ProfileActivity.this, null);
-                    long did;
-                    if (selectedDialogs.size() == 1) {
-                        did = selectedDialogs.get(0);
-                    } else {
-                        did = 0;
-                    }
-                    final UndoView undoView = getUndoView();
-                    if (undoView != null) {
-                        undoView.showWithAction(did, UndoView.ACTION_REMOVED_FROM_FOLDER, selectedDialogs.size(), filter, null, null);
-                    }
-                } else {
-                    if (!alwaysShow.isEmpty()) {
-                        for (int a = 0; a < alwaysShow.size(); a++) {
-                            filter.neverShow.remove(alwaysShow.get(a));
-                        }
-                        filter.alwaysShow.addAll(alwaysShow);
-                        FilterCreateActivity.saveFilterToServer(filter, filter.flags, filter.emoticon, filter.name, filter.entities, filter.title_noanimate, filter.color, filter.alwaysShow, filter.neverShow, filter.pinnedDialogs, false, false, true, true, false, ProfileActivity.this, null);
-                    }
-                    long did;
-                    if (alwaysShow.size() == 1) {
-                        did = alwaysShow.get(0);
-                    } else {
-                        did = 0;
-                    }
-                    final UndoView undoView = getUndoView();
-                    if (undoView != null) {
-                        undoView.showWithAction(did, UndoView.ACTION_ADDED_TO_FOLDER, alwaysShow.size(), filter, null, null);
-                    }
-                }
+                FiltersListBottomSheet.saveMembership(ProfileActivity.this, filter, selectedDialogs, !checked, true, ProfileActivity.this::getUndoView);
             } else {
                 presentFragment(new FilterCreateActivity(null, alwaysShow));
             }
