@@ -364,9 +364,18 @@ android {
 
         //obtain your own keys at https://core.telegram.org/api/obtaining_api_id
 
-        if (properties != null) {
-            appId = properties.getProperty("TELEGRAM_APP_ID") ?: System.getenv("TELEGRAM_APP_ID") ?: appId
-            appHash = properties.getProperty("TELEGRAM_APP_HASH") ?: System.getenv("TELEGRAM_APP_HASH") ?: appHash
+        // Rotate the Telegram pair independently of the CI signing properties.
+        def envId = System.getenv("TELEGRAM_APP_ID")
+        def envHash = System.getenv("TELEGRAM_APP_HASH")
+        if (envId != null || envHash != null) {
+            if (!(envId ==~ /[1-9][0-9]*/) || !envId.isInteger() || !(envHash ==~ /[0-9a-fA-F]{32}/)) {
+                throw new GradleException("Provide a valid TELEGRAM_APP_ID and TELEGRAM_APP_HASH together")
+            }
+            appId = envId
+            appHash = envHash
+        } else if (properties != null) {
+            appId = properties.getProperty("TELEGRAM_APP_ID") ?: appId
+            appHash = properties.getProperty("TELEGRAM_APP_HASH") ?: appHash
         }
 
         buildConfigField "String", "BUILD_VERSION_STRING", "\"" + verName + "\""

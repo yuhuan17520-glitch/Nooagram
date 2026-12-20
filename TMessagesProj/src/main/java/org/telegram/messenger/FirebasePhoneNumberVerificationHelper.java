@@ -43,6 +43,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CancellationException;
 
+import tw.nekomimi.nekogram.NekoXConfig;
+
 public class FirebasePhoneNumberVerificationHelper {
     private static FirebasePhoneNumberVerification instance;
 
@@ -197,8 +199,8 @@ public class FirebasePhoneNumberVerificationHelper {
 
         final TLRPC.TL_auth_initFirebasePnvLogin req =
                 new TLRPC.TL_auth_initFirebasePnvLogin();
-        req.api_id = BuildVars.APP_ID;
-        req.api_hash = BuildVars.APP_HASH;
+        req.api_id = NekoXConfig.currentAppId();
+        req.api_hash = NekoXConfig.currentAppHash();
         req.except_ids = UserConfig.getLoggedInAccountIds();
 
         final int requestId = ConnectionsManager.getInstance(currentAccount).sendRequestTyped(
